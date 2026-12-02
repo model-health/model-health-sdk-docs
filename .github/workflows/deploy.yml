@@ -26,7 +26,10 @@ jobs:
       - name: Get version from tag
         id: version
         run: |
-          VERSION=${GITHUB_REF#refs/tags/v}
+          # Tags are vX.Y.Z (main SDK) or capture-vX.Y.Z (Camera SDK).
+          VERSION=${GITHUB_REF#refs/tags/}
+          VERSION=${VERSION#capture-}
+          VERSION=${VERSION#v}
           echo "version=$VERSION" >> $GITHUB_OUTPUT
           echo "Deploying docs for version: $VERSION"
 

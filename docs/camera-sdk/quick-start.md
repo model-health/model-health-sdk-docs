@@ -40,15 +40,22 @@ final class CaptureViewController: UIViewController {
             for await event in camera.events { print("event:", event) }  // subscribe before prepare()
         }
         Task { @MainActor in
-            try await camera.prepare()  // camera and microphone permission, capture session
+            do {
+                try await camera.prepare()  // camera and microphone permission, capture session
+            } catch {
+                print("camera not available:", error)  // e.g. CaptureError.cameraAccessDenied
+                return
+            }
             view.layer.insertSublayer(camera.previewLayer, at: 0)
             camera.previewLayer.frame = view.bounds
 
             for await code in camera.detectedQRCodes {  // session QR codes, while not connected
                 do {
                     try await camera.connect(qrCode: code)
+                } catch CaptureError.invalidSessionLink {
+                    print("not a session QR code")
                 } catch {
-                    print("not a session QR code:", error)
+                    print("could not connect:", error)  // e.g. CaptureError.networkUnavailable
                 }
             }
         }
