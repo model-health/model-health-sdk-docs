@@ -8,6 +8,9 @@ This example shows the whole flow in a UIKit view controller: prepare the camera
 session from its QR code, and follow the state and uploads. Make sure your app meets the
 [host app requirements](./host-app-requirements.md) first.
 
+For a complete, runnable app, see the
+[Camera SDK demo app](https://github.com/model-health/model-health/tree/main/examples/camera/ios).
+
 ## Create the camera at launch
 
 ```swift
@@ -89,8 +92,6 @@ values only, so the wording in your UI is yours. Errors are `CaptureError`.
 |---|---|---|
 | `allowedHosts` | `modelhealth.io` and its subdomains | Hosts a session link may point at, over https |
 | `allowsInsecureSessionLinks` | `false` | Allows plain http and any host. For local development only |
-| `reportsDeviceTelemetry` | `true` | Sends device telemetry (battery, thermal state, storage, network, microphone permission, video counts) to Model Health |
-| `recordsIMU` | `true` | Records the motion sensors (accelerometer, gyroscope, gravity at 100 Hz) next to each video and uploads them with it |
 | `logger` | silent | A `CaptureLogger` for the SDK's logs. `OSCaptureLogger()` logs to `os.Logger` under `io.modelhealth.capture` |
 
 There are no camera, recording or upload settings. See the
