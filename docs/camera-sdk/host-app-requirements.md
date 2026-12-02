@@ -16,9 +16,8 @@ Add these keys to your Info.plist. Without them iOS terminates the app when the 
 | `NSMicrophoneUsageDescription` | The audio track of each recording |
 
 Without camera access `prepare()` throws `CaptureError.cameraAccessDenied`. Without microphone access the camera
-still records, without sound, and `events` reports `.microphoneAccessDenied`.
-
-IMU recording uses CoreMotion device motion, which needs no permission and no usage description.
+still records, without sound, and `events` reports `.microphoneAccessDenied`. Model Health cannot
+guarantee results for videos recorded without audio. 
 
 ## 2. Clean up and create the camera at launch
 

@@ -6,9 +6,12 @@ All examples live in the [model-health repository](https://github.com/model-heal
 
 ```
 examples/
-├── ios/     — SwiftUI app for iOS
-├── ts/      — Vite web app (TypeScript/JavaScript)
-└── python/  — CLI scripts (Python)
+├── app/
+│   ├── ios/      — SwiftUI app for iOS
+│   └── ts/       — Vite web app (TypeScript/JavaScript)
+├── scripts/      — CLI scripts (Python, Swift, TypeScript)
+└── camera/
+    └── ios/      — Camera SDK demo app for iOS
 ```
 
 Clone the repository to get started:

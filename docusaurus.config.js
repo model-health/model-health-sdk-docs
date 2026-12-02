@@ -88,7 +88,7 @@ const config = {
           },
           {
             to: '/python-api',
-            label: 'Python SDK',
+            label: 'Python',
             position: 'left',
           },
           // {
