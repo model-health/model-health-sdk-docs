@@ -53,7 +53,7 @@ function HomepageSDKs() {
             },
             {
               title: "Python SDK",
-              description: "Designed for R&D workflows. Access raw and processed 3D biomechanical data programmatically and build your own pipelines.",
+              description: "Programmatic access to the data you collect with our SDKs or the web app. Pull raw and processed 3D biomechanical data into your own analyses and pipelines.",
               link: "/python-api",
               linkText: "View Python SDK →",
             },
