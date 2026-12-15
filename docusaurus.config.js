@@ -34,6 +34,8 @@ const config = {
   // Custom fields to expose environment variables to client-side
   customFields: {
     DOCUSAURUS_API_URL: process.env.DOCUSAURUS_API_URL,
+    // Web app origin, used for the "Create an account" link on /register. Defaults to production.
+    DOCUSAURUS_APP_URL: process.env.DOCUSAURUS_APP_URL,
     BUILD_ENV: process.env.BUILD_ENV,
   },
 

@@ -3,202 +3,258 @@ import Layout from '@theme/Layout';
 import useDocusaurusContext from '@docusaurus/useDocusaurusContext';
 import styles from './register.module.css';
 
+const PROD_APP_URL = 'https://app.modelhealth.io';
+
+function getApiBaseUrl(siteConfig) {
+  const { DOCUSAURUS_API_URL, BUILD_ENV } = siteConfig.customFields || {};
+  if (DOCUSAURUS_API_URL) return DOCUSAURUS_API_URL;
+  return BUILD_ENV === 'dev' ? 'https://dev.modelhealth.io' : 'https://api.modelhealth.io';
+}
+
+// Calls the Model Health API and throws an Error with a readable message on failure.
+async function callApi(baseUrl, path, { token, body } = {}) {
+  let response;
+  try {
+    response = await fetch(`${baseUrl}${path}`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        // Required: /verify/ and /reset-otp-challenge/ list an HTML renderer first and
+        // fail on the browser's default `Accept: */*`.
+        Accept: 'application/json',
+        ...(token ? { Authorization: `Token ${token}` } : {}),
+      },
+      body: JSON.stringify(body || {}),
+    });
+  } catch (e) {
+    throw new Error('Could not reach the Model Health server. Please try again.');
+  }
+
+  let data = null;
+  try {
+    data = await response.json();
+  } catch (e) {
+    // Non-JSON response; fall through to the generic message below.
+  }
+
+  if (!response.ok) {
+    const message = data && (data.detail || data.message || (data.non_field_errors || [])[0]);
+    const error = new Error(message || `Request failed (${response.status})`);
+    error.status = response.status;
+    throw error;
+  }
+  return data;
+}
+
+const STEP_LOGIN = 'login';
+const STEP_OTP = 'otp';
+const STEP_KEY = 'key';
+const STEP_SENT = 'sent';
+
+const SUBTITLES = {
+  [STEP_LOGIN]: 'Log in to your Model Health account to request an API key.',
+  [STEP_OTP]: 'Enter the verification code we emailed you.',
+  [STEP_KEY]: 'Request an API key. It will be sent to your account email address.',
+  [STEP_SENT]: 'Your API key is on its way.',
+};
+
 export default function Register() {
   const { siteConfig } = useDocusaurusContext();
-  const [formData, setFormData] = useState({
-    first_name: '',
-    last_name: '',
-    email: '',
-    company_name: '',
-    key_name: 'Default Key'
-  });
-  
-  const [status, setStatus] = useState({
-    type: null, // 'loading', 'success', 'error'
-    message: ''
-  });
-  
-  const [apiKey, setApiKey] = useState(null);
+  const apiBaseUrl = getApiBaseUrl(siteConfig);
+  const appUrl = (siteConfig.customFields || {}).DOCUSAURUS_APP_URL || PROD_APP_URL;
+
+  const [step, setStep] = useState(STEP_LOGIN);
+  // The session token is held in memory only: it is never written to storage,
+  // so closing or reloading the tab logs the user out.
+  const [token, setToken] = useState(null);
+  const [credentials, setCredentials] = useState({ username: '', password: '' });
+  const [otpCode, setOtpCode] = useState('');
+  const [keyName, setKeyName] = useState('Default Key');
+  const [sentTo, setSentTo] = useState('');
   const [agreedPrivacy, setAgreedPrivacy] = useState(false);
   const [agreedTerms, setAgreedTerms] = useState(false);
+  const [status, setStatus] = useState({ type: null, message: '' });
 
-  const handleChange = (e) => {
-    setFormData({
-      ...formData,
-      [e.target.name]: e.target.value
-    });
-  };
+  const loading = status.type === 'loading';
 
-  const handleSubmit = async (e) => {
-    e.preventDefault();
+  const run = async (action) => {
     setStatus({ type: 'loading', message: '' });
-
     try {
-      const customApiUrl = siteConfig.customFields?.DOCUSAURUS_API_URL;
-      const buildEnv = siteConfig.customFields?.BUILD_ENV;
-      
-      console.log('🔍 Environment Debug:', {
-        customApiUrl,
-        buildEnv,
-        allCustomFields: siteConfig.customFields
-      });
-      
-      let endpoint;
-      if (customApiUrl) {
-        endpoint = `${customApiUrl}/register-api-key/`;
-      } else if (buildEnv === 'dev') {
-        endpoint = 'https://dev.modelhealth.io/register-api-key/';
-      } else {
-        endpoint = 'https://api.modelhealth.io/register-api-key/';
-      }
-      
-      console.log('📡 API Endpoint:', endpoint);
-
-      const response = await fetch(endpoint, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          first_name: formData.first_name,
-          last_name: formData.last_name,
-          email: formData.email,
-          ...(formData.company_name && { company_name: formData.company_name }),
-          key_name: formData.key_name || 'Default Key'
-        })
-      });
-
-      console.log('📥 Response status:', response.status);
-      console.log('📥 Response headers:', response.headers);
-
-      // Get response text first to handle both JSON and non-JSON responses
-      const responseText = await response.text();
-      console.log('📥 Response text:', responseText);
-
-      if (!response.ok) {
-        let errorMessage = 'Registration failed';
-        try {
-          const errorData = JSON.parse(responseText);
-          errorMessage = errorData.message || errorMessage;
-        } catch (e) {
-          // Response wasn't JSON, use status text or raw response
-          errorMessage = `Server error (${response.status}): ${responseText.substring(0, 100)}`;
-        }
-        throw new Error(errorMessage);
-      }
-
-      // Parse successful response
-      const data = JSON.parse(responseText);
-      console.log('✅ Success:', data);
-      
-      setApiKey(data.api_key);
-      setStatus({
-        type: 'success',
-        message: 'API key generated successfully!'
-      });
-
-      // Clear form
-      setFormData({
-        first_name: '',
-        last_name: '',
-        email: '',
-        company_name: '',
-        key_name: 'Default Key'
-      });
-
+      await action();
+      // Only clear the spinner: an action may have set its own message (e.g. "code resent").
+      setStatus((current) => (current.type === 'loading' ? { type: null, message: '' } : current));
     } catch (error) {
-      setStatus({
-        type: 'error',
-        message: error.message || 'Failed to generate API key. Please try again.'
-      });
+      setStatus({ type: 'error', message: error.message });
     }
   };
 
-  const copyToClipboard = () => {
-    navigator.clipboard.writeText(apiKey);
-    setStatus({
-      type: 'success',
-      message: 'API key copied to clipboard!'
+  const handleLogin = (e) => {
+    e.preventDefault();
+    run(async () => {
+      const data = await callApi(apiBaseUrl, '/login/', {
+        body: { username: credentials.username.trim(), password: credentials.password },
+      });
+      setToken(data.token);
+      setCredentials({ username: '', password: '' });
+      // A trusted device skips the emailed code.
+      setStep(data.otp_challenge_sent ? STEP_OTP : STEP_KEY);
     });
   };
 
+  const handleVerify = (e) => {
+    e.preventDefault();
+    run(async () => {
+      await callApi(apiBaseUrl, '/verify/', { token, body: { otp_token: otpCode.trim() } });
+      setOtpCode('');
+      setStep(STEP_KEY);
+    });
+  };
+
+  const handleResendCode = () => {
+    run(async () => {
+      await callApi(apiBaseUrl, '/reset-otp-challenge/', { token });
+      setStatus({ type: 'info', message: 'A new code has been sent to your email.' });
+    });
+  };
+
+  const handleRequestKey = (e) => {
+    e.preventDefault();
+    run(async () => {
+      const data = await callApi(apiBaseUrl, '/register-api-key/', {
+        token,
+        body: { key_name: keyName.trim() || 'Default Key' },
+      });
+      setSentTo(data.email);
+      setStep(STEP_SENT);
+    });
+  };
+
+  const handleLogout = () => {
+    setToken(null);
+    setOtpCode('');
+    setStatus({ type: null, message: '' });
+    setStep(STEP_LOGIN);
+  };
+
+  const alerts = (
+    <>
+      {status.type === 'error' && (
+        <div className={`${styles.alert} ${styles.alertError}`}>{status.message}</div>
+      )}
+      {status.type === 'info' && (
+        <div className={`${styles.alert} ${styles.alertSuccess}`}>{status.message}</div>
+      )}
+    </>
+  );
+
   return (
-    <Layout title="Get API Key" description="Register for a Model Health SDK API key">
+    <Layout title="Get API Key" description="Request a Model Health SDK API key">
       <div className={styles.registerContainer}>
         <div className={styles.registerContent}>
           <h1>Get Your API Key</h1>
-          <p className={styles.subtitle}>
-            Register to receive your API key and start using the Model Health SDK.
-          </p>
+          <p className={styles.subtitle}>{SUBTITLES[step]}</p>
 
-          {!apiKey ? (
-            <form onSubmit={handleSubmit} className={styles.form}>
+          {step === STEP_LOGIN && (
+            <form onSubmit={handleLogin} className={styles.form}>
               <div className={styles.formGroup}>
-                <label htmlFor="first_name">First Name *</label>
-                <input
-                  type="text"
-                  id="first_name"
-                  name="first_name"
-                  value={formData.first_name}
-                  onChange={handleChange}
-                  required
-                  placeholder="Alex"
-                  disabled={status.type === 'loading'}
-                />
-              </div>
-
-              <div className={styles.formGroup}>
-                <label htmlFor="last_name">Last Name *</label>
-                <input
-                  type="text"
-                  id="last_name"
-                  name="last_name"
-                  value={formData.last_name}
-                  onChange={handleChange}
-                  required
-                  placeholder="Smith"
-                  disabled={status.type === 'loading'}
-                />
-              </div>
-
-              <div className={styles.formGroup}>
-                <label htmlFor="email">Email Address *</label>
+                <label htmlFor="username">Email Address</label>
                 <input
                   type="email"
-                  id="email"
-                  name="email"
-                  value={formData.email}
-                  onChange={handleChange}
+                  id="username"
+                  name="username"
+                  autoComplete="username"
+                  value={credentials.username}
+                  onChange={(e) => setCredentials({ ...credentials, username: e.target.value })}
                   required
                   placeholder="alex@example.com"
-                  disabled={status.type === 'loading'}
+                  disabled={loading}
                 />
-                <small>If you already have a Model Health account, use the same email address to access your existing data.</small>
               </div>
 
               <div className={styles.formGroup}>
-                <label htmlFor="company_name">Company Name (Optional)</label>
+                <label htmlFor="password">Password</label>
                 <input
-                  type="text"
-                  id="company_name"
-                  name="company_name"
-                  value={formData.company_name}
-                  onChange={handleChange}
-                  placeholder="Your Company or Institution"
-                  disabled={status.type === 'loading'}
+                  type="password"
+                  id="password"
+                  name="password"
+                  autoComplete="current-password"
+                  value={credentials.password}
+                  onChange={(e) => setCredentials({ ...credentials, password: e.target.value })}
+                  required
+                  disabled={loading}
                 />
               </div>
 
+              {alerts}
+
+              <button
+                type="submit"
+                className={styles.submitButton}
+                disabled={loading || !credentials.username || !credentials.password}
+              >
+                {loading ? 'Logging in...' : 'Log in'}
+              </button>
+
+              <p className={styles.stepNote}>
+                No account yet?{' '}
+                <a href={`${appUrl}/signup`} target="_blank" rel="noopener noreferrer">
+                  Create one
+                </a>
+                , verify your email, then come back here to log in. Your API key is always sent
+                to the email address of the account you log in with.
+              </p>
+            </form>
+          )}
+
+          {step === STEP_OTP && (
+            <form onSubmit={handleVerify} className={styles.form}>
+              <div className={styles.formGroup}>
+                <label htmlFor="otp">Verification Code</label>
+                <input
+                  type="text"
+                  id="otp"
+                  name="otp"
+                  inputMode="numeric"
+                  autoComplete="one-time-code"
+                  value={otpCode}
+                  onChange={(e) => setOtpCode(e.target.value)}
+                  required
+                  disabled={loading}
+                />
+                <small>Check your inbox (and spam folder) for an email from Model Health.</small>
+              </div>
+
+              {alerts}
+
+              <button type="submit" className={styles.submitButton} disabled={loading || !otpCode.trim()}>
+                {loading ? 'Verifying...' : 'Verify'}
+              </button>
+
+              <p className={styles.stepNote}>
+                <button type="button" className={styles.linkButton} onClick={handleResendCode} disabled={loading}>
+                  Resend code
+                </button>
+                {' · '}
+                <button type="button" className={styles.linkButton} onClick={handleLogout} disabled={loading}>
+                  Use a different account
+                </button>
+              </p>
+            </form>
+          )}
+
+          {step === STEP_KEY && (
+            <form onSubmit={handleRequestKey} className={styles.form}>
               <div className={styles.formGroup}>
                 <label htmlFor="key_name">API Key Name (Optional)</label>
                 <input
                   type="text"
                   id="key_name"
                   name="key_name"
-                  value={formData.key_name}
-                  onChange={handleChange}
+                  value={keyName}
+                  onChange={(e) => setKeyName(e.target.value)}
+                  maxLength={128}
                   placeholder="e.g., Production, Development"
-                  disabled={status.type === 'loading'}
+                  disabled={loading}
                 />
                 <small>Give your API key a memorable name to help you organize multiple keys.</small>
               </div>
@@ -209,7 +265,7 @@ export default function Register() {
                     type="checkbox"
                     checked={agreedPrivacy}
                     onChange={(e) => setAgreedPrivacy(e.target.checked)}
-                    disabled={status.type === 'loading'}
+                    disabled={loading}
                   />
                   <span>I confirm that I have read the <a href="https://www.modelhealth.io/privacy-policy" target="_blank" rel="noopener noreferrer">Privacy and Security Policy</a> of Model Health</span>
                 </label>
@@ -218,73 +274,62 @@ export default function Register() {
                     type="checkbox"
                     checked={agreedTerms}
                     onChange={(e) => setAgreedTerms(e.target.checked)}
-                    disabled={status.type === 'loading'}
+                    disabled={loading}
                   />
                   <span>I confirm that I have read and agree to the <a href="https://www.modelhealth.io/terms-and-conditions" target="_blank" rel="noopener noreferrer">Terms and Conditions</a> of Model Health</span>
                 </label>
               </div>
 
-              {status.type === 'error' && (
-                <div className={styles.alert + ' ' + styles.alertError}>
-                  {status.message}
-                </div>
-              )}
+              {alerts}
 
               <button
                 type="submit"
                 className={styles.submitButton}
-                disabled={
-                  status.type === 'loading' ||
-                  !agreedPrivacy ||
-                  !agreedTerms ||
-                  !formData.first_name ||
-                  !formData.last_name ||
-                  !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(formData.email)
-                }
+                disabled={loading || !agreedPrivacy || !agreedTerms}
               >
-                {status.type === 'loading' ? 'Generating...' : 'Generate API Key'}
+                {loading ? 'Sending...' : 'Email me an API key'}
               </button>
+
+              <p className={styles.stepNote}>
+                <button type="button" className={styles.linkButton} onClick={handleLogout} disabled={loading}>
+                  Log out
+                </button>
+              </p>
             </form>
-          ) : (
+          )}
+
+          {step === STEP_SENT && (
             <div className={styles.successContainer}>
-              <div className={styles.alert + ' ' + styles.alertSuccess}>
-                <strong>Success!</strong> Your API key has been generated.
+              <div className={`${styles.alert} ${styles.alertSuccess}`}>
+                <strong>Check your inbox.</strong> We sent your API key to {sentTo}.
               </div>
 
-              <div className={styles.apiKeyDisplay}>
-                <label>Your API Key</label>
-                <div className={styles.apiKeyBox}>
-                  <code>{apiKey}</code>
-                  <button 
-                    onClick={copyToClipboard}
-                    className={styles.copyButton}
-                    title="Copy to clipboard"
-                  >
-                    📋 Copy
-                  </button>
-                </div>
-                <div className={styles.warning}>
-                  ⚠️ <strong>Important:</strong> Store this API key securely. You won't be able to see it again.
-                </div>
+              <div className={styles.warning}>
+                Store the key securely: it is only shown in that email and cannot be shown again.
+                If you didn't receive it within a few minutes, check your spam folder.
               </div>
 
               <div className={styles.nextSteps}>
                 <h3>Next Steps</h3>
                 <ol>
-                  <li>Copy your API key and store it securely</li>
+                  <li>Open the email and copy your API key</li>
                   <li>Follow the <a href="/docs/getting-started/installation">Installation Guide</a></li>
                   <li>Check out the <a href="/docs/getting-started/quick-start">Quick Start</a> to begin using the SDK</li>
                 </ol>
               </div>
 
-              <button 
+              <button
                 onClick={() => {
-                  setApiKey(null);
                   setStatus({ type: null, message: '' });
+                  setStep(STEP_KEY);
                 }}
                 className={styles.secondaryButton}
               >
-                Generate Another Key
+                Request Another Key
+              </button>
+              {' '}
+              <button onClick={handleLogout} className={styles.secondaryButton}>
+                Log out
               </button>
             </div>
           )}

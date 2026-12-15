@@ -180,59 +180,30 @@
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
 }
 
-.apiKeyDisplay {
-  margin: 2rem 0;
-}
-
-.apiKeyDisplay label {
-  display: block;
-  margin-bottom: 0.5rem;
-  font-weight: 600;
-  color: var(--ifm-heading-color);
-}
-
-.apiKeyBox {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  padding: 1rem;
-  background: var(--ifm-background-color);
-  border: 2px solid var(--ifm-color-primary);
-  border-radius: 4px;
-  margin-bottom: 1rem;
-}
-
-.apiKeyBox code {
-  flex: 1;
-  font-family: 'SFMono-Regular', Consolas, 'Liberation Mono', Menlo, Courier, monospace;
+.stepNote {
+  margin: 1.25rem 0 0;
   font-size: 0.9rem;
-  color: var(--ifm-color-primary);
-  word-break: break-all;
+  color: var(--ifm-color-emphasis-700);
+  text-align: center;
 }
 
-.copyButton {
-  padding: 0.5rem 1rem;
-  background: var(--ifm-color-primary);
-  color: #ffffff;
+.linkButton {
+  background: none;
   border: none;
-  border-radius: 4px;
-  font-size: 0.875rem;
-  font-weight: 600;
+  padding: 0;
+  font: inherit;
+  color: var(--ifm-color-primary);
+  text-decoration: underline;
   cursor: pointer;
-  white-space: nowrap;
-  transition: background-color 0.2s, transform 0.1s;
 }
 
-.copyButton:hover {
-  background: var(--ifm-color-primary-dark);
-  transform: translateY(-1px);
-}
-
-.copyButton:active {
-  transform: translateY(0);
+.linkButton:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
 }
 
 .warning {
+  margin-bottom: 1rem;
   padding: 0.75rem;
   background: rgba(246, 255, 230, 0.6);
   border: 2px solid #01342D;
@@ -277,8 +248,7 @@
 }
 
 /* Dark mode: flashy green background needs dark text for contrast */
-[data-theme='dark'] .submitButton,
-[data-theme='dark'] .copyButton {
+[data-theme='dark'] .submitButton {
   color: #01342D; /* dark green text on flashy green buttons */
 }
 
@@ -292,12 +262,4 @@
     padding: 1.5rem;
   }
   
-  .apiKeyBox {
-    flex-direction: column;
-    align-items: stretch;
-  }
-  
-  .copyButton {
-    width: 100%;
-  }
 }
